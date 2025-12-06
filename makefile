@@ -9,8 +9,8 @@ CFLAGS = -Wall -g
 # Executable name
 TARGET = a.out
 
-# Source files (will grow as we add modules)
-SRCS = main.c display.c input.c
+# Source files
+SRCS = main.c display.c input.c hop.c reveal.c
 
 # Object files
 OBJS = $(SRCS:.c=.o)
