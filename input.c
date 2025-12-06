@@ -7,9 +7,11 @@
 #include <ctype.h>
 #include "display.h"
 #include "input.h"
+#include "hop.h"
 
 extern int c;
 extern char b_dir[MAX_PATH_LENGTH];
+extern char prev_path[MAX_PATH_LENGTH];
 char late[MAX_PATH_LENGTH] = "";
 
 char *trimspace(char *str)
@@ -29,7 +31,14 @@ void execute_command(char *argv[], int i)
         printf("\033[31mplease enter a valid command\n\033[0m");
         return;
     }
-    if (strcmp(argv[0], "exit") == 0) {
+
+    if (strcmp(argv[0], "hop") == 0) {
+        if (i == 1) hop_to_directory(b_dir, prev_path, b_dir);
+        else {
+            for (int j = 1; j < i; j++)
+                hop_to_directory(argv[j], prev_path, b_dir);
+        }
+    } else if (strcmp(argv[0], "exit") == 0) {
         exit(0);
     } else {
         pid_t pid = fork();
