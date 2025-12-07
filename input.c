@@ -9,6 +9,9 @@
 #include "input.h"
 #include "hop.h"
 
+#define COLOR_RESET "\033[0m"
+#define COLOR_RED   "\033[31m"
+
 extern int c;
 extern char b_dir[MAX_PATH_LENGTH];
 extern char prev_path[MAX_PATH_LENGTH];
@@ -28,7 +31,7 @@ char *trimspace(char *str)
 void execute_command(char *argv[], int i)
 {
     if (i == 0) {
-        printf("\033[31mplease enter a valid command\n\033[0m");
+        printf(COLOR_RED "please enter a valid command\n" COLOR_RESET);
         return;
     }
 
@@ -44,13 +47,18 @@ void execute_command(char *argv[], int i)
         pid_t pid = fork();
         if (pid == 0) {
             execvp(argv[0], argv);
-            printf("\033[31mcommand not found: %s\n\033[0m", argv[0]);
+            /* execvp only returns on error */
+            fprintf(stderr, COLOR_RED "command not found: %s\n" COLOR_RESET, argv[0]);
             exit(EXIT_FAILURE);
         } else if (pid > 0) {
             int status;
             waitpid(pid, &status, WUNTRACED);
+            if (WIFEXITED(status) && WEXITSTATUS(status) != 0) {
+                /* child already printed error */
+            }
         } else {
-            perror("fork failed");
+            perror(COLOR_RED "fork failed" COLOR_RESET);
+            exit(EXIT_FAILURE);
         }
     }
 }
