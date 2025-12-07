@@ -25,28 +25,6 @@ char *trimspe(char *str)
 
 void trim_newline(char *str) { str[strcspn(str, "\n")] = '\0'; }
 
-void handle_sigchld(int sig)
-{
-    int status, pid;
-    while ((pid = waitpid(-1, &status, WNOHANG | WUNTRACED)) > 0) {
-        for (int i = 0; i < bg_count; i++) {
-            if (bg_processes[i].pid == pid) {
-                if (WIFEXITED(status) || WIFSIGNALED(status)) {
-                    if (WIFEXITED(status))
-                        printf("\n%s exited normally (%d)\n", bg_processes[i].command, pid);
-                    else
-                        printf("\n%s exited abnormally (%d)\n", bg_processes[i].command, pid);
-                    for (int j = i; j < bg_count - 1; j++)
-                        bg_processes[j] = bg_processes[j + 1];
-                    bg_count--;
-                }
-                fflush(stdout);
-                break;
-            }
-        }
-    }
-}
-
 static void run_foreground(char **args, char *command)
 {
     int pid = fork();
@@ -71,7 +49,7 @@ static void run_background(char **args, char *command)
 {
     int pid = fork();
     if (pid == 0) {
-        setpgid(0, 0); /* own process group — immune to shell Ctrl+C */
+        setpgid(0, 0);
         execvp(args[0], args);
         exit(EXIT_SUCCESS);
     } else if (pid > 0) {
@@ -80,8 +58,6 @@ static void run_background(char **args, char *command)
             bg_processes[bg_count].pid = pid;
             strncpy(bg_processes[bg_count].command, command, 1023);
             bg_count++;
-        } else {
-            printf(COLOR_RED "Max background processes limit reached.\n" COLOR_RESET);
         }
     } else {
         perror("fork failed");
@@ -113,9 +89,7 @@ static void command(char *input, int bg)
 
 void syscom(char *input)
 {
-    signal(SIGCHLD, handle_sigchld);
     trim_newline(input);
-    if (strcmp(input, "exit") == 0) { kill_all_bg_processes(); exit(0); }
     trimspe(input);
     int flag = (input[strlen(input) - 1] != '&');
     char *bg_commands[MAX_ARGS];
