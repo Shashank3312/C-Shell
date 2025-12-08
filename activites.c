@@ -56,29 +56,36 @@ static int compare_processes(const void *a, const void *b)
 static char get_process_state(pid_t pid)
 {
     char path[1024], line[1024], state = 'n';
-    FILE *f;
+    FILE *status_file;
     snprintf(path, sizeof(path), "/proc/%d/status", pid);
-    f = fopen(path, "r");
-    if (!f) { perror(COLOR_RED "Failed to open status file" COLOR_RESET); return 'n'; }
-    while (fgets(line, sizeof(line), f))
+    status_file = fopen(path, "r");
+    if (status_file == NULL) {
+        perror(COLOR_RED "Failed to open status file" COLOR_RESET);
+        return 'n';
+    }
+    while (fgets(line, sizeof(line), status_file))
         if (strncmp(line, "State:", 6) == 0) { sscanf(line, "State: %c", &state); break; }
-    fclose(f);
+    fclose(status_file);
     return state;
 }
 
 void print_activities()
 {
     int count = 0;
-    for (process *c = p_head; c; c = c->next) count++;
+    for (process *c = p_head; c; c = c->next)
+        count++;
 
     process **processes = malloc(count * sizeof(process *));
     process *c = p_head;
-    for (int i = 0; i < count; i++) { processes[i] = c; c = c->next; }
+    for (int i = 0; i < count; i++) {
+        processes[i] = c;
+        c = c->next;
+    }
     qsort(processes, count, sizeof(process *), compare_processes);
 
     for (int i = 0; i < count; i++) {
         char s = get_process_state(processes[i]->pid);
-        if (s == 'R' || s == 'S')
+        if (s == 'R' || (s == 'S'))
             printf("%d : %s - Running\n", processes[i]->pid, processes[i]->command);
         else if (s == 'T')
             printf("%d : %s - Stopped\n", processes[i]->pid, processes[i]->command);
