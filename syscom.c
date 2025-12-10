@@ -27,6 +27,8 @@ void trim_newline(char *str) { str[strcspn(str, "\n")] = '\0'; }
 
 void handle_sigchld(int sig)
 {
+    /* Use SA_RESTART-safe approach: drain all finished children */
+    int saved_errno = errno;
     int status, pid;
     while ((pid = waitpid(-1, &status, WNOHANG | WUNTRACED)) > 0) {
         for (int i = 0; i < bg_count; i++) {
@@ -45,6 +47,7 @@ void handle_sigchld(int sig)
             }
         }
     }
+    errno = saved_errno;
 }
 
 static void run_foreground(char **args, char *command)
