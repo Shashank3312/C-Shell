@@ -10,7 +10,7 @@ CFLAGS = -Wall -g
 TARGET = a.out
 
 # Source files
-SRCS = main.c display.c input.c hop.c reveal.c syscom.c activites.c proclore.c
+SRCS = main.c display.c input.c hop.c reveal.c syscom.c activites.c proclore.c processes.c
 
 # Object files
 OBJS = $(SRCS:.c=.o)
