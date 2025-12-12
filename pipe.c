@@ -10,51 +10,77 @@ extern char *fore;
 #define COLOR_RESET "\033[0m"
 #define COLOR_RED   "\033[31m"
 
-static void trim_whitespace(char *str)
+void trim_whitespace(char *str)
 {
     while (*str == ' ' || *str == '\t') str++;
     char *end = str + strlen(str) - 1;
     while (end > str && (*end == ' ' || *end == '\t')) { *end = '\0'; end--; }
 }
 
-/* Execute two commands joined by a single pipe */
+static int validate_input(const char *input)
+{
+    int len = strlen(input);
+    if (input[0] == '|' || input[len - 1] == '|') return 0;
+    for (int i = 0; i < len - 1; i++)
+        if (input[i] == '|' && input[i + 1] == '|') return 0;
+    return 1;
+}
+
 void execute_pipeline(char *input)
 {
     if (fore) strcpy(fore, input);
 
-    char *pipe_pos = strchr(input, '|');
-    if (pipe_pos == NULL) {
+    if (strchr(input, '|') == NULL) {
         execute_com(input);
         return;
     }
 
-    *pipe_pos = '\0';
-    char *left  = input;
-    char *right = pipe_pos + 1;
-    trim_whitespace(left);
-    trim_whitespace(right);
+    int stdin_backup  = dup(STDIN_FILENO);
+    int stdout_backup = dup(STDOUT_FILENO);
 
-    int pipefd[2];
-    if (pipe(pipefd) == -1) { perror("pipe"); return; }
-
-    pid_t pid1 = fork();
-    if (pid1 == 0) {
-        dup2(pipefd[1], STDOUT_FILENO);
-        close(pipefd[0]); close(pipefd[1]);
-        execute_com(left);
-        exit(EXIT_SUCCESS);
+    if (!validate_input(input)) {
+        fprintf(stderr, COLOR_RED "Invalid use of pipe: missing command on one side of the pipe\n" COLOR_RESET);
+        return;
     }
-    int status;
-    waitpid(pid1, &status, 0);
-    close(pipefd[1]);
 
-    pid_t pid2 = fork();
-    if (pid2 == 0) {
-        dup2(pipefd[0], STDIN_FILENO);
-        close(pipefd[0]);
-        execute_com(right);
-        exit(EXIT_SUCCESS);
+    char *commands[1024];
+    int cmd_count = 0;
+    char *token = strtok(input, "|");
+    while (token != NULL && cmd_count < 1024) {
+        commands[cmd_count++] = token;
+        token = strtok(NULL, "|");
     }
-    close(pipefd[0]);
-    waitpid(pid2, &status, 0);
+    commands[cmd_count] = NULL;
+
+    if (cmd_count == 0) {
+        fprintf(stderr, COLOR_RED "Invalid use of pipe: no commands\n" COLOR_RESET);
+        return;
+    }
+
+    int pipe_fds[2 * (cmd_count - 1)];
+    for (int i = 0; i < cmd_count - 1; i++) {
+        if (pipe(pipe_fds + 2 * i) == -1) { perror("pipe"); exit(EXIT_FAILURE); }
+    }
+
+    for (int i = 0; i < cmd_count; i++) {
+        pid_t pid = fork();
+        if (pid == -1) { perror("fork"); exit(EXIT_FAILURE); }
+        if (pid == 0) {
+            if (i > 0)           dup2(pipe_fds[2*(i-1)],   STDIN_FILENO);
+            if (i < cmd_count-1) dup2(pipe_fds[2*i+1],     STDOUT_FILENO);
+            for (int j = 0; j < 2*(cmd_count-1); j++) close(pipe_fds[j]);
+            execute_com(commands[i]);
+            exit(EXIT_SUCCESS);
+        }
+        int status;
+        waitpid(pid, &status, 0);
+        if (i > 0)           close(pipe_fds[2*(i-1)]);
+        if (i < cmd_count-1) close(pipe_fds[2*i+1]);
+    }
+
+    for (int j = 0; j < 2*(cmd_count-1); j++) close(pipe_fds[j]);
+    dup2(stdin_backup,  STDIN_FILENO);
+    dup2(stdout_backup, STDOUT_FILENO);
+    close(stdin_backup);
+    close(stdout_backup);
 }
