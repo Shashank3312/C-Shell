@@ -17,6 +17,11 @@ static void print_permissions(mode_t mode)
     printf((mode & S_IXOTH) ? "x" : "-");
 }
 
+static int cmp_entry(const void *a, const void *b)
+{
+    return strcmp(*(const char **)a, *(const char **)b);
+}
+
 void reveal(const char *path, int hidden, int longfmt)
 {
     DIR *dir = opendir(path);
@@ -24,30 +29,43 @@ void reveal(const char *path, int hidden, int longfmt)
         perror(COLOR_RED "reveal: cannot open directory" COLOR_RESET);
         return;
     }
+
+    /* Collect and sort entries before printing */
+    char *names[4096];
+    int count = 0;
     struct dirent *entry;
     while ((entry = readdir(dir)) != NULL) {
         if (!hidden && entry->d_name[0] == '.') continue;
+        names[count++] = strdup(entry->d_name);
+    }
+    closedir(dir);
+    qsort(names, count, sizeof(char *), cmp_entry);
+
+    for (int k = 0; k < count; k++) {
         if (longfmt) {
             char fullpath[4096];
-            snprintf(fullpath, sizeof(fullpath), "%s/%s", path, entry->d_name);
+            snprintf(fullpath, sizeof(fullpath), "%s/%s", path, names[k]);
             struct stat st;
             if (stat(fullpath, &st) == 0) {
                 print_permissions(st.st_mode);
-                printf(" %ld", (long)st.st_nlink);
                 struct passwd *pw = getpwuid(st.st_uid);
                 struct group  *gr = getgrgid(st.st_gid);
-                printf(" %s %s", pw ? pw->pw_name : "?", gr ? gr->gr_name : "?");
-                printf(" %5lld", (long long)st.st_size);
-                char timebuf[64];
+                printf(" %2ld %-8s %-8s %6lld",
+                       (long)st.st_nlink,
+                       pw ? pw->pw_name : "?",
+                       gr ? gr->gr_name : "?",
+                       (long long)st.st_size);
+                char timebuf[32];
                 strftime(timebuf, sizeof(timebuf), " %b %d %H:%M", localtime(&st.st_mtime));
-                printf("%s", timebuf);
+                printf("%s ", timebuf);
+                if (S_ISDIR(st.st_mode))
+                    printf(COLOR_BLUE "%s\n" COLOR_RESET, names[k]);
+                else
+                    printf("%s\n", names[k]);
             }
-            printf(" ");
+        } else {
+            printf("%s\n", names[k]);
         }
-        if (S_ISDIR(entry->d_type == DT_DIR ? S_IFDIR : 0))
-            printf(COLOR_BLUE "%s\n" COLOR_RESET, entry->d_name);
-        else
-            printf("%s\n", entry->d_name);
+        free(names[k]); /* Valgrind: free each strdup'd name */
     }
-    closedir(dir);
 }
